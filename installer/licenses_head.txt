@@ -1,0 +1,41 @@
+@TITLE@: third-party software
+==============================================================
+
+The installer carries these programs (in a temporary folder, removed after the install):
+
+xdelta3 3.1.0 (xdelta3.exe)
+  Joshua MacDonald, https://github.com/jmacd/xdelta-gpl
+  License: GNU GPL version 2 (GPL 2.0 below)
+  Source: https://github.com/jmacd/xdelta-gpl/archive/refs/tags/v3.1.0.tar.gz
+
+7-Zip 26.06 console (7za.exe)
+  Igor Pavlov, https://www.7-zip.org
+  License: GNU LGPL 2.1 (7-Zip's license and LGPL 2.1 below)
+  Source: https://github.com/ip7z/7zip/releases/tag/26.06
+
+curl 8.24.0 for Windows (curl.exe, downloads what the PC lacks)
+  Daniel Stenberg and contributors, https://curl.se/windows/
+  License: curl license, MIT-style (curl's license below)
+  Source: https://curl.se/download.html; build and its libraries:
+  https://github.com/curl/curl-for-win
+
+Mozilla's CA certificate list (cacert.pem, for curl)
+  License: Mozilla Public License 2.0, https://www.mozilla.org/MPL/2.0/
+
+vgm2wav (vgm2wav.exe, renders the PC-98 music), from libvgm @LIBVGM@ with zlib 1.4
+  Valley Bell and contributors, https://github.com/ValleyBell/libvgm
+  License: the sound cores are GNU GPL 2.0 or later (GPL 2.0 below), others BSD-style;
+  zlib: zlib license (Jean-loup Gailly and Mark Adler)
+  Source: https://github.com/ValleyBell/libvgm/tree/@LIBVGM@ , https://zlib.net
+
+sha256.exe (checks the downloads): this patch's own (installer/sha256.c)
+
+The complete source code of xdelta3, 7-Zip and vgm2wav (libvgm, zlib), with the script that
+builds vgm2wav, is published next to this installer, from the same place, as
+Shizuku_EN_installer_sources.tar.
+@EXTRA@
+When the PC doesn't have them, the installer downloads (with the player's agreement)
+Python 3.12 (PSF License), unicorn (GPL 2.0)@PIL@ and FFmpeg 9.1 essentials build by Gyan
+Doshi (GPL-3.0) from their own sites; they are used by the installer and removed afterwards,
+not redistributed by this patch.
+

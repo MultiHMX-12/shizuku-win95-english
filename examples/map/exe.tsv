@@ -1,0 +1,9 @@
+id	kind	addr	flag	JP	EN
+font_413330	font	413330	pc98	ゲームを始める\n	
+font_413348	font	413348	pc98	しおりの初期化\n	
+font_413360	font	413360	pc98	　回想モード　\n	
+font_413378	font	413378	draft	　次回予告　　\n	
+font_413390	font	413390	draft	　終了する　　\n	
+font_413520	font	413520	pc98	よろしいですか？\n	
+font_413538	font	413538	pc98	はい\n	
+font_413540	font	413540	pc98	いいえ\n	

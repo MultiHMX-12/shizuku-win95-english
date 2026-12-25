@@ -1,0 +1,16 @@
+paths.ini
+/map/
+/build/
+/W95/
+/PC98/
+tools/data/voices.json
+__pycache__/
+*.hdi
+*.mds
+*.mdf
+*.cue
+*.bin
+*.PAK
+*.pak
+*.exe
+*.EXE
