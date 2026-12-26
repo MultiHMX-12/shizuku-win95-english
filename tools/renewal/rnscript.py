@@ -10,7 +10,9 @@ parts. Each part is matched to the W95 row(s) holding its Japanese:
 A row covered by several parts has its English cut in as many pieces, at the break points
 (W95 waits @ first, then sentence ends, then commas, then any space) nearest to the
 Japanese proportions. Parts with no W95 row keep their Japanese (Renewal-only lines, scenes
-200-203 the W95 English never had); SCN801 (the Renewal's new omake) is left as it is.
+200-203 the W95 English never had). SCN801 (the Renewal's new omake) has no W95 text: its
+English is all in map/renewal_omake.tsv (work in progress: built only with --omake, left
+out of the release installer).
 Choices (SetSelectMes 0xCC) take the row's English without its "1. " number.
 Text the Renewal rewrote (SCN195's tips) comes from map/renewal_script.tsv instead (file, op
 offset, part).
@@ -19,9 +21,16 @@ English markup: W95 @ left inside a part -> \\k (wait), \\n kept, <i>..</i> drop
 Renewal font has no italic); < > | \\ ^ ~ escaped. Line breaks are the engine's (patches/vwf.c
 word wrap); the Japanese \\n inside a part go.
 
-  rnscript.py [OUTDIR]          -> OUTDIR/sdt/SCNnnn.SDT (loose, read before sdt.pak)
+  rnscript.py [--omake] [OUTDIR] -> OUTDIR/sdt/SCNnnn.SDT (loose, read before sdt.pak)
                                    default renewal/build; prints coverage
   rnscript.py --show SCN012     the parts of one file with their English
+  rnscript.py --dump            the Japanese with no W95 row (Renewal-only lines, and all of
+                                SCN801) as map/renewal_script.tsv and map/renewal_omake.tsv rows
+                                with an empty EN, for a translation of your own (rows already
+                                there keep their English; an empty EN keeps the Japanese)
+  rnscript.py --dump --all      every part, matched or not: a translation of the Renewal alone
+                                (no W95 game needed; these rows override the W95 English)
+renewal/sdt/ is the game's sdt.pak (paths.ini renewal_game), extracted on first use.
 """
 import collections, difflib, glob, os, re, sys
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -36,8 +45,9 @@ try:
 except ImportError:
     MAPDIR = os.path.join(ROOT, 'map')
 SDT_DIR = os.path.join(ROOT, 'renewal', 'sdt')
-MAP = os.path.join(ROOT, 'map')
-SKIP = {'SCN801.SDT', '9999.SDT'}
+MAP = MAPDIR
+SKIP = {'SCN801.SDT', '9999.SDT'}       # no W95 rows (szvoice.py skips them too)
+OWN = {'SCN801.SDT'}                    # built from map/renewal_omake.tsv only
 TEXT, ADD, SELECT = 0xC4, 0xC8, 0xCC
 N = 4
 
@@ -55,13 +65,25 @@ class Row:
         self.n = norm(jp.replace('\\n', '').replace('\\r', ''))
 
 
-def load_rows():
+def sdt_files():
+    """the Japanese SDT names in SDT_DIR (extracted from the game's sdt.pak if it is empty)"""
+    if not os.path.isdir(SDT_DIR) or not os.listdir(SDT_DIR):
+        import config, kcap
+        d, ents = kcap.read(config.path('renewal_game', 'sdt.pak'))
+        os.makedirs(SDT_DIR, exist_ok=True)
+        for e in ents:
+            open(os.path.join(SDT_DIR, e[0]), 'wb').write(kcap.get(d, e))
+    return sorted(os.listdir(SDT_DIR))
+
+
+def load_rows(blank=False):
+    """the W95 rows with English (blank: all of them)"""
     rows = []
     for p in sorted(glob.glob(os.path.join(MAP, 'scn[0-9][0-9][0-9].tsv'))):
         sc = int(os.path.basename(p)[3:6])
         for i, ln in enumerate(open(p, encoding='utf-8').read().splitlines()[1:]):
             f = ln.split('\t')
-            if len(f) >= 5 and f[4].strip():
+            if len(f) >= 5 and (blank or f[4].strip()):
                 rows.append(Row(sc, i, f[0], f[2], f[3], f[4]))
     return rows
 
@@ -200,6 +222,7 @@ PUNCT = {'「': '"', '」': '"', '『': '"', '』': '"', '…': '...', '―': '-
 def jp_punct(c):
     """a part with no words (「…」, ……): its ASCII look"""
     c = re.sub(r'\\n', '', c)
+    c = re.sub(r'「+', '「', re.sub(r'」+', '」', c))     # 「「「！！！」」」 (several speakers): one pair
     return ''.join(PUNCT.get(ch, ch) for ch in c)
 
 
@@ -334,19 +357,25 @@ def fill_punct(index, units, assign, raw):
 
 
 def load_overrides():
-    """map/renewal_script.tsv: {file: {(op pos, part): English}}"""
+    """map/renewal_script.tsv + renewal_omake.tsv: {file: {(op pos, part): English}}"""
     out = collections.defaultdict(dict)
-    path = os.path.join(MAPDIR, 'renewal_script.tsv')
-    if os.path.exists(path):
+    for name in ('renewal_script.tsv', 'renewal_omake.tsv'):
+        path = os.path.join(MAPDIR, name)
+        if not os.path.exists(path):          # the repo keeps the omake draft in WIP_Omake/
+            path = os.path.join(ROOT, 'WIP_Omake', name)
+        if not os.path.exists(path):
+            continue
         for line in open(path, encoding='utf-8'):
             if line.startswith('#') or not line.strip():
                 continue
             f, op, part, rid, jp, en = line.rstrip('\n').split('\t')
-            out[f.upper()][(int(op, 16), int(part))] = en
+            if en.strip():                  # an empty EN keeps the Japanese
+                out[f.upper()][(int(op, 16), int(part))] = en
     return out
 
 
-def translate_file(d, index, home=None, override=None, trace=None):
+def translate_file(d, index, home=None, override=None, trace=None, match=True, left=None):
+    """left: a list that gets [(op pos, part, Japanese)] of the parts no W95 row covers"""
     ops = sdt.ops(d)
     units = []                      # (op pos, part no, norm)
     texts = {}; raw = {}
@@ -359,15 +388,20 @@ def translate_file(d, index, home=None, override=None, trace=None):
         elif op == SELECT:
             t = a[0].decode('cp932'); texts[p] = (op, t)
             units.append((p, 0, part_norm(t)))
-    scenes = file_scenes(index, [n for _, _, n in units if len(n) >= N])
+    scenes = file_scenes(index, [n for _, _, n in units if len(n) >= N]) if match else []
     assign = {}; last = None; near = {}; used = set()
-    for p, i, n in units:
+    for p, i, n in (units if match else ()):
         ks = match_part(index, n, scenes, last, home, near, used)
         if ks:
             assign[(p, i)] = ks; last = ks[-1]; near[index.rows[last].scene] = last
             used.update(ks)
-    fill_short(index, units, assign, {(p, 0) for p in texts if texts[p][0] == SELECT})
-    fill_punct(index, units, assign, raw)
+    if match:
+        fill_short(index, units, assign, {(p, 0) for p in texts if texts[p][0] == SELECT})
+        fill_punct(index, units, assign, raw)
+    if left is not None:
+        for p, i, n in units:
+            if n and (p, i) not in assign:
+                left.append((p, i, raw.get((p, i), texts[p][1])))
     # per block: its parts in script order, with where each sits in the block's Japanese
     by_blk = collections.defaultdict(list); pos = collections.Counter()
     piece = collections.defaultdict(list)
@@ -417,12 +451,13 @@ def translate_file(d, index, home=None, override=None, trace=None):
                 stats['done'] += 1
                 out[p] = en_markup(' '.join(s for _, _, s in ps if s)).encode('cp932')
             continue
-        parts = split_parts(t); new = []; any_en = False
+        parts = split_parts(t); new = []; any_en = False; punct = False
         for i, (c, sep) in enumerate(parts):
             stats['parts'] += 1
             ps = piece.get((p, i))
             if not part_norm(c) and not ps:
-                if any_en or piece_near(piece, p):
+                if any_en or piece_near(piece, p) or not match:     # SCN801: all English
+                    punct = punct or jp_punct(c) != c
                     c = jp_punct(c)
                 new.append(c + sep); stats['empty'] += 1; continue
             if not ps:
@@ -436,7 +471,7 @@ def translate_file(d, index, home=None, override=None, trace=None):
             if sep and not sep.endswith('\\n'):
                 sep = sep + ' '
             new.append(e + sep)
-        if any_en:
+        if any_en or punct:
             s = ''.join(new).rstrip(' ')   # the op ends on its \\k like the Japanese (the next op has the space)
             if kind == ADD and not prev_end_nl:
                 s = ' ' + s
@@ -556,16 +591,19 @@ def home_scene(f):
     return int(m.group(1)) if m else None
 
 
-def build_all(outdir):
+def build_all(outdir, omake=False):
     index = Index(load_rows())
     over = load_overrides()
     tot = collections.Counter(); rep = []
     os.makedirs(os.path.join(outdir, 'sdt'), exist_ok=True)
-    for f in sorted(os.listdir(SDT_DIR)):
-        if f in SKIP:
+    for f in sdt_files():
+        if f in SKIP and not (f in OWN and omake):
+            if f in OWN and os.path.exists(os.path.join(outdir, 'sdt', f)):
+                os.remove(os.path.join(outdir, 'sdt', f))       # a stale --omake build
             continue
         d = open(os.path.join(SDT_DIR, f), 'rb').read()
-        texts, st, sc = translate_file(d, index, home_scene(f), over.get(f.upper()))
+        texts, st, sc = translate_file(d, index, home_scene(f), over.get(f.upper()),
+                                       match=f not in OWN)
         tot += st
         if texts:
             texts, rep_, ins, n = paginate(d, texts)
@@ -576,10 +614,50 @@ def build_all(outdir):
     return tot, rep
 
 
+def dump(every=False):
+    """--dump: map/renewal_script.tsv + renewal_omake.tsv with every part no W95 row covers
+    (every: all parts)"""
+    index = Index([] if every else load_rows(blank=True))
+    heads = {'renewal_script.tsv': 'Renewal text that differs from the W95; replaces the matched '
+                                   'English of that part',
+             'renewal_omake.tsv': 'SCN801, the Renewal omake'}
+    for name, head in heads.items():
+        path = os.path.join(MAPDIR, name); have = {}
+        top = '# file\top\tpart\tid\tJP\tEN    (rnscript.py: %s)\n' % head
+        if os.path.exists(path):
+            for line in open(path, encoding='utf-8'):
+                if line.startswith('#'):
+                    top = line
+                if line.startswith('#') or not line.strip():
+                    continue
+                c = line.rstrip('\n').split('\t')
+                have[(c[0].upper(), int(c[1], 16), int(c[2]))] = c
+        rows = []
+        for f in sdt_files():
+            if f == '9999.SDT' or (f in OWN) != (name == 'renewal_omake.tsv'):
+                continue
+            left = []
+            translate_file(open(os.path.join(SDT_DIR, f), 'rb').read(), index, home_scene(f),
+                           match=f not in OWN and not every, left=left)
+            for p, i, jp in left:
+                old = have.pop((f.upper(), p, i), None)
+                rows.append([f, '%05x' % p, str(i)] + (old[4:6] if old else [jp.replace('\t', ' '), '']))
+        rows += [[c[0], c[1], c[2], c[4], c[5]] for c in have.values()]     # rows of yours kept
+        rows.sort(key=lambda r: (r[0].upper(), int(r[1], 16), int(r[2])))
+        with open(path, 'w', encoding='utf-8', newline='\n') as out:
+            out.write(top)
+            for n, r in enumerate(rows, 1):
+                out.write('\t'.join(r[:3] + ['d%d' % n] + r[3:]) + '\n')
+        print(name, len(rows), 'rows,', sum(1 for r in rows if not r[4]), 'without English')
+
+
 def show(name):
     index = Index(load_rows())
-    d = open(os.path.join(SDT_DIR, name.upper().replace('.SDT', '') + '.SDT'), 'rb').read()
-    texts, st, sc = translate_file(d, index, home_scene(name), load_overrides().get(name.upper() if name.upper().endswith('.SDT') else name.upper() + '.SDT'))
+    f = name.upper().replace('.SDT', '') + '.SDT'
+    sdt_files()
+    d = open(os.path.join(SDT_DIR, f), 'rb').read()
+    texts, st, sc = translate_file(d, index, home_scene(name), load_overrides().get(f),
+                                   match=f not in OWN)
     print('scenes', sc, dict(st))
     for p, op, a in sdt.ops(d):
         if op in (TEXT, ADD, SELECT):
@@ -589,8 +667,11 @@ def show(name):
 
 
 if __name__ == '__main__':
+    if sys.argv[1:2] == ['--dump']:
+        dump('--all' in sys.argv); sys.exit()
     if len(sys.argv) > 2 and sys.argv[1] == '--show':
         show(sys.argv[2]); sys.exit()
-    tot, rep = build_all(sys.argv[1] if len(sys.argv) > 1 else os.path.join(ROOT, 'renewal', 'build'))
+    a = [x for x in sys.argv[1:] if x != '--omake']
+    tot, rep = build_all(a[0] if a else os.path.join(ROOT, 'renewal', 'build'), '--omake' in sys.argv)
     print('\n'.join(rep))
     print(dict(tot))

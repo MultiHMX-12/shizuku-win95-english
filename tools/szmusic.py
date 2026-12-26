@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Soundtrack sets for _inmm: the W95 CD audio, the PC-98 FM soundtrack (SZ_FMnn songs
-of the English patch's HDI, rendered by pmd98.py and vgm2wav to FLAC) and the Renewal soundtrack
+of a PC-98 image, Japanese or English, rendered by pmd98.py and vgm2wav to FLAC) and the Renewal soundtrack
 (the Renewal's bgm.PAK: intro + loop twice + fade, to FLAC; or the OST album's MP3s as they are).
 
 The game plays CD track table[bgm]+2 (FUN_004046a0, table at 0x413B28) and _inmm.ini lists one
@@ -129,10 +129,10 @@ def write_ini(path, lines):
 
 
 def main(outdir, hdi=None, renewal=None, ost=None, exe=None, log=print):
-    """_inmm.ini with the sets: CD (OUTDIR/CD, szcd.py), PC-98 (from the English patch's
-    image), Renewal (its bgm.PAK, or the OST album's MP3s "N. - title.mp3"); a set without its
+    """_inmm.ini with the sets: CD (OUTDIR/CD, szcd.py), PC-98 (from a PC-98 image,
+    Japanese or English), Renewal (its bgm.PAK, or the OST album's MP3s "N. - title.mp3"); a set without its
     source falls back to the CD tracks"""
-    hdi = hdi or config.get('eng_hdi')
+    hdi = hdi or config.pc98_hdi()
     if renewal is None:
         renewal = config.path('renewal_game', 'bgm.PAK')
     ost = ost or config.get('ost_dir')
@@ -143,7 +143,7 @@ def main(outdir, hdi=None, renewal=None, ost=None, exe=None, log=print):
     need = {g for t, (g, _) in MAP.items() if g is not None and not os.path.exists(os.path.join(outdir, 'PC98', '%02d.flac' % t))}
     if have98 and need:
         import pmd98
-        log('PC-98 soundtrack: rendering the songs from the English patch')
+        log('PC-98 soundtrack: rendering the songs from the PC-98 image')
         pmd98.from_hdi(hdi, vgm, need)
     ren = renewal_pieces(renewal, exe) if renewal and os.path.exists(renewal) else None
     if ren is None and not (ost and os.path.isdir(ost)):

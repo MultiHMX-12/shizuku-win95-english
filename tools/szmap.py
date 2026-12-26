@@ -9,7 +9,10 @@ EN segments end at the PC-98 text's page waits.
 
   szmap.py            -> writes map/scnNNN.tsv for every W95 scene + map/_summary.tsv
   szmap.py 4 101      -> only those scenes
+  szmap.py --blank    -> JP only, EN left empty (also when paths.ini has no eng_hdi): for a
+                         translation of your own; rows with an empty EN stay Japanese in the build
   The English is the PC-98 patch's, as a starting point: edit the EN column afterwards.
+  Careful: this overwrites map/scnNNN.tsv (paths.ini map = another folder).
 
 TSV columns: id  ref  flag  JP  EN
   id    d1, d2... per scene
@@ -174,10 +177,15 @@ def main(argv):
     font = S.load_font()
     pk = Pak(PAK)
     scenes = sorted(int(nm[3:6]) for nm, _, _ in pk.files if nm.startswith('scn'))
+    blank = '--blank' in argv or not config.get('eng_hdi')
+    argv = [a for a in argv if a != '--blank']
     if argv:
         scenes = [int(a) for a in argv]
-    import hdi
-    eng = hdi.scene_texts(config.get('eng_hdi'), seg=True)
+    if blank:
+        eng = {}
+    else:
+        import hdi
+        eng = hdi.scene_texts(config.get('eng_hdi'), seg=True)
     data = {}
     for n in scenes:
         _, wt = split_scn(pk.get('scn%03d.dat' % n))

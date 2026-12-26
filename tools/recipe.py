@@ -17,7 +17,11 @@ sys.path.insert(0, HERE)
 import hdi
 
 ROOT = os.path.normpath(os.path.join(HERE, '..'))
-MAP = os.path.join(ROOT, 'map')
+try:
+    import config
+    MAP = config.get('map') or os.path.join(ROOT, 'map')
+except ImportError:                             # the installer's copy
+    MAP = os.path.join(ROOT, 'map')
 N, MIN = 8, 4
 
 
@@ -73,6 +77,10 @@ class Index:
 
 
 def hdi_texts(path):
+    """{(scene, block): text} of an English patch image; {} without one (path None or '-'):
+    then a recipe carries all of its text"""
+    if not path or path == '-' or not os.path.exists(path):
+        return {}
     return {(sc, b): t for sc, bl in hdi.scene_texts(path).items() for b, t in enumerate(bl)}
 
 

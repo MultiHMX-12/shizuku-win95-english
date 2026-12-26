@@ -99,7 +99,7 @@ def compute():
     index = R.Index(R.load_rows()); over = R.load_overrides()
     rows = {(r.scene, r.idx): r for r in index.rows}
     found = collections.defaultdict(list)          # (scene, idx) -> [(voice, first part norm, file)]
-    for f in sorted(os.listdir(R.SDT_DIR)):
+    for f in R.sdt_files():
         if f in R.SKIP:
             continue
         d = open(os.path.join(R.SDT_DIR, f), 'rb').read()

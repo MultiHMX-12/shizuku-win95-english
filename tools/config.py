@@ -18,6 +18,12 @@ def get(key, default=None):
     return os.path.join(ROOT, os.path.expanduser(v)) if v else default
 
 
+def pc98_hdi():
+    """a PC-98 Shizuku hard disk image, Japanese or English (same music and graphics):
+    pc98_hdi, else eng_hdi; None if neither is set"""
+    return get('pc98_hdi') or get('eng_hdi')
+
+
 def path(key, *rest):
     v = get(key)
     return os.path.join(v, *rest) if v else None

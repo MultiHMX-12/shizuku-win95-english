@@ -9,6 +9,8 @@
 # checkout, ZLIB = a zlib source tarball, XDSRC / SZSRC = the xdelta3 3.1.0 and 7-Zip source
 # archives. The GPL/LGPL tools' sources (with this script, which builds vgm2wav) go into
 # build/release/Shizuku_EN_installer_sources.tar: publish it next to the installers.
+# renewal makes two: Shizuku_Renewal_EN.exe (release) and Shizuku_Renewal_EN_omake.exe (pre-release:
+# the same plus the WIP omake script, built here from renewal_omake.tsv).
 set -euo pipefail
 K="$(cd "$(dirname "$0")" && pwd)"
 ROOT="$(dirname "$K")"
@@ -81,6 +83,8 @@ licenses() {   # TITLE EXTRA PIL OUT
 
 for what in "${@:-w95}"; do
   for w in $what; do
+    ws="$w"; [[ $w == renewal ]] && ws="renewal renewal_omake"
+   for w in $ws; do
     O="$B/$w"
     echo "== payload ($w)"
     if [[ $w == w95 ]]; then
@@ -90,14 +94,23 @@ for what in "${@:-w95}"; do
         licenses "Shizuku (Windows 95) English Patch" $'\n_inmm.dll, _inmmserv.exe (CD audio from files, installed with the game)\n  irori, version 2.38, freeware, unmodified (reposting allowed unmodified), https://cryo.jp/_inmm/\n' "" "$O/LICENSES.txt"
         NSI="$K/w95/w95.nsi"; EXE="Shizuku_W95_EN.exe"
     else
-        python3 "$K/renewal/payload.py" "$ROOT/renewal/build" "$O"
+        OMAKE_SDT=""
+        if [[ $w == renewal_omake ]]; then
+            rm -rf "$B/omake"
+            python3 "$ROOT/tools/renewal/rnscript.py" --omake "$B/omake" | tail -1
+            OMAKE_SDT="$B/omake/sdt/SCN801.SDT"
+        fi
+        OMAKE_SDT="$OMAKE_SDT" python3 "$K/renewal/payload.py" "$ROOT/renewal/build" "$O"
         rm -f "$RT/_inmm.dll" "$RT/_inmmserv.exe"
         licenses "Shizuku Renewal English Patch" "" ", numpy (BSD), Pillow (MIT-CMU)" "$O/LICENSES.txt"
         NSI="$K/renewal/renewal.nsi"; EXE="Shizuku_Renewal_EN.exe"
+        [[ $w == renewal_omake ]] && EXE="Shizuku_Renewal_EN_omake.exe"
     fi
     cp "$K/fetch.cmd" "$O/"
-    makensis -V2 -DOUT="$O" -DRT="$RT" -DUCNSH="$B/unicorn.nsh" -DOUTFILE="$R/$EXE.new" "$NSI"
+    DEFS=(); [[ $w == renewal_omake ]] && DEFS=(-DOMAKE)
+    makensis -V2 "${DEFS[@]}" -DOUT="$O" -DRT="$RT" -DUCNSH="$B/unicorn.nsh" -DOUTFILE="$R/$EXE.new" "$NSI"
     mv -f "$R/$EXE.new" "$R/$EXE"
     ls -l "$R/$EXE"
+   done
   done
 done

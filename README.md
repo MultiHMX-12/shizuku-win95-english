@@ -18,7 +18,8 @@ binutils (the EXE patches), vgm2wav (libvgm), NSIS and mingw-w64 (the installer)
 1. `cp paths.example.ini paths.ini` and fill it in.
 2. `python3 tools/szmap.py` writes `map/scnNNN.tsv` (JP from your W95 game, the PC-98 English
    as a start; see `examples/map/` for the columns) and `python3 tools/szexetext.py` the EXE
-   strings (`map/exe.tsv`). Edit the EN columns.
+   strings (`map/exe.tsv`). Edit the EN columns. To translate from scratch or from a Japanese
+   copy only, see `tools/GUIDE.md`.
 3. `python3 tools/build.py` builds the English game into `W95/build/`.
 4. `installer/make.sh` (see its header for the bundled tools it wants) makes
    `build/release/Shizuku_W95_EN.exe`: xdelta patches of the player's files plus a recipe that
